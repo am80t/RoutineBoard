@@ -16,6 +16,20 @@
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: #f4f6fa; color: #0f172a; }
     @media (max-width: 640px) { input, select { font-size: 16px !important; } }
     @media print { .no-print { display: none !important; } body { background: #fff !important; } }
+    .step-card { touch-action: pan-y; transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+    .step-card.is-picked-up {
+      transform: scale(1.04);
+      box-shadow: 0 14px 28px rgba(15, 23, 42, 0.18);
+      border-color: #0d9488 !important;
+      z-index: 30;
+      touch-action: none;
+      opacity: 0.95;
+    }
+    .step-card.is-drop-target {
+      border-color: #f59e0b !important;
+      background-color: #fffbeb !important;
+      transform: scale(1.02);
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -59,7 +73,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h2 class="font-bold text-base text-slate-900">Visual Daily Routine</h2>
-          <p class="text-xs text-slate-500">Tap any card to mark it Done on a tablet, or print for a laminated wall chart.</p>
+          <p class="text-xs text-slate-500">Tap any card to mark Done. <strong>Long-press &amp; drag</strong> (or use ◀ ▶) to reorder steps.</p>
         </div>
         <div class="flex gap-1.5 no-print" id="routine-tabs"></div>
       </div>
@@ -99,6 +113,19 @@
   <script>
     const STORAGE_KEY = 'routineboard_v1';
     let state = { routine: 'Morning', first: '', then: '', steps: { Morning: [], 'After School': [], Bedtime: [] } };
+
+    // Long-press & pointer drag state
+    let dragState = {
+      active: false,
+      dragging: false,
+      fromIdx: -1,
+      toIdx: -1,
+      holdTimer: null,
+      startX: 0,
+      startY: 0,
+      suppressClick: false
+    };
+
     function loadState() { try { const r = localStorage.getItem(STORAGE_KEY); if (r) state = { ...state, ...JSON.parse(r) }; } catch (e) {} }
     function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
     function showToast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(window._tt); window._tt = setTimeout(() => t.classList.add('hidden'), 2400); }
@@ -118,8 +145,18 @@
       saveState(); renderAll();
     }
     function toggleDone(id) {
+      if (dragState.suppressClick) { dragState.suppressClick = false; return; }
       const s = state.steps[state.routine].find(x => x.id === id);
       if (s) s.done = !s.done;
+      saveState(); renderAll();
+    }
+    function moveStep(evt, idx, dir) {
+      evt.stopPropagation();
+      const arr = state.steps[state.routine];
+      const next = idx + dir;
+      if (next < 0 || next >= arr.length) return;
+      const [item] = arr.splice(idx, 1);
+      arr.splice(next, 0, item);
       saveState(); renderAll();
     }
     function removeStep(evt, id) {
@@ -127,6 +164,87 @@
       state.steps[state.routine] = state.steps[state.routine].filter(x => x.id !== id);
       saveState(); renderAll();
     }
+
+    function clearDragVisuals() {
+      document.querySelectorAll('.step-card').forEach(el => {
+        el.classList.remove('is-picked-up', 'is-drop-target');
+      });
+    }
+
+    function startPointerHold(evt, idx) {
+      if (evt.target.closest('button')) return;
+      clearTimeout(dragState.holdTimer);
+      dragState.active = true;
+      dragState.dragging = false;
+      dragState.fromIdx = idx;
+      dragState.toIdx = idx;
+      dragState.startX = evt.clientX;
+      dragState.startY = evt.clientY;
+      dragState.suppressClick = false;
+
+      const card = evt.currentTarget;
+      const holdMs = evt.pointerType === 'mouse' ? 160 : 280;
+      dragState.holdTimer = setTimeout(() => {
+        if (!dragState.active) return;
+        dragState.dragging = true;
+        dragState.suppressClick = true;
+        card.classList.add('is-picked-up');
+        if (navigator.vibrate) try { navigator.vibrate(25); } catch (e) {}
+      }, holdMs);
+    }
+
+    window.addEventListener('pointermove', (evt) => {
+      if (!dragState.active) return;
+      const dx = Math.abs(evt.clientX - dragState.startX);
+      const dy = Math.abs(evt.clientY - dragState.startY);
+      if (!dragState.dragging && (dx > 10 || dy > 10)) {
+        // User is scrolling before long-press activated
+        clearTimeout(dragState.holdTimer);
+        dragState.active = false;
+        return;
+      }
+      if (!dragState.dragging) return;
+      evt.preventDefault();
+      const el = document.elementFromPoint(evt.clientX, evt.clientY);
+      const targetCard = el ? el.closest('.step-card') : null;
+      document.querySelectorAll('.step-card.is-drop-target').forEach(c => c.classList.remove('is-drop-target'));
+      if (targetCard) {
+        const targetIdx = Number(targetCard.getAttribute('data-idx'));
+        if (!Number.isNaN(targetIdx) && targetIdx !== dragState.fromIdx) {
+          dragState.toIdx = targetIdx;
+          targetCard.classList.add('is-drop-target');
+        } else {
+          dragState.toIdx = dragState.fromIdx;
+        }
+      }
+    }, { passive: false });
+
+    function finishPointerDrag() {
+      clearTimeout(dragState.holdTimer);
+      if (!dragState.active) return;
+      const wasDragging = dragState.dragging;
+      const from = dragState.fromIdx;
+      const to = dragState.toIdx;
+      dragState.active = false;
+      dragState.dragging = false;
+      clearDragVisuals();
+
+      if (wasDragging && from !== -1 && to !== -1 && from !== to) {
+        const arr = state.steps[state.routine];
+        const [moved] = arr.splice(from, 1);
+        arr.splice(to, 0, moved);
+        saveState();
+        renderAll();
+        showToast('Reordered step');
+      }
+      if (wasDragging) {
+        setTimeout(() => { dragState.suppressClick = false; }, 120);
+      }
+    }
+
+    window.addEventListener('pointerup', finishPointerDrag);
+    window.addEventListener('pointercancel', finishPointerDrag);
+
     function renderAll() {
       document.getElementById('ft-first').value = state.first || '';
       document.getElementById('ft-then').value = state.then || '';
@@ -139,17 +257,22 @@
         grid.innerHTML = '<div class="col-span-full text-center py-8 text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">No steps in this routine yet. Add a card above or click Demo.</div>';
       } else {
         grid.innerHTML = list.map((s, i) => `
-          <div onclick="toggleDone('${s.id}')" class="relative p-4 rounded-2xl border-2 text-center cursor-pointer transition select-none ${s.done ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-white hover:border-teal-400'}">
-            <button type="button" onclick="removeStep(event, '${s.id}')" class="no-print absolute top-2 right-2 text-slate-300 hover:text-rose-600 cursor-pointer"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+          <div data-idx="${i}" onpointerdown="startPointerHold(event, ${i})" onclick="toggleDone('${s.id}')" class="step-card relative p-4 rounded-2xl border-2 text-center cursor-grab active:cursor-grabbing select-none ${s.done ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-white hover:border-teal-400'}">
+            <button type="button" onclick="removeStep(event, '${s.id}')" class="no-print absolute top-2 right-2 text-slate-300 hover:text-rose-600 cursor-pointer" title="Remove"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
             <div class="text-[10px] font-bold text-slate-400 mb-1">STEP ${i + 1}${s.time ? ' • ' + esc(s.time) : ''}</div>
             <div class="text-3xl mb-1.5">${s.icon}</div>
             <div class="font-bold text-sm ${s.done ? 'line-through text-emerald-800' : 'text-slate-900'}">${esc(s.label)}</div>
-            <div class="mt-2 text-[10px] font-bold uppercase ${s.done ? 'text-emerald-700' : 'text-slate-400'}">${s.done ? '✓ Done' : 'Tap when done'}</div>
+            <div class="mt-2 flex items-center justify-center gap-2">
+              <button type="button" onclick="moveStep(event, ${i}, -1)" ${i === 0 ? 'disabled' : ''} class="no-print px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-[10px] font-bold text-slate-600 cursor-pointer" title="Move Earlier">◀</button>
+              <span class="text-[10px] font-bold uppercase ${s.done ? 'text-emerald-700' : 'text-slate-400'}">${s.done ? '✓ Done' : 'Tap / Hold'}</span>
+              <button type="button" onclick="moveStep(event, ${i}, 1)" ${i === list.length - 1 ? 'disabled' : ''} class="no-print px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-[10px] font-bold text-slate-600 cursor-pointer" title="Move Later">▶</button>
+            </div>
           </div>
         `).join('');
       }
       lucide.createIcons();
     }
+
     function loadDemo() {
       state = {
         routine: 'Morning',
