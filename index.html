@@ -12,6 +12,7 @@
   <link rel="manifest" href="manifest.json" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: #f4f6fa; color: #0f172a; }
     @media (max-width: 640px) { input, select { font-size: 16px !important; } }
@@ -30,6 +31,12 @@
       background-color: #fffbeb !important;
       transform: scale(1.02);
     }
+    @keyframes popIn {
+      0% { transform: scale(0.8) translateY(12px); opacity: 0; }
+      60% { transform: scale(1.05) translateY(-2px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .celebrate-pop { animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -75,7 +82,27 @@
           <h2 class="font-bold text-base text-slate-900">Visual Daily Routine</h2>
           <p class="text-xs text-slate-500">Tap any card to mark Done. <strong>Long-press &amp; drag</strong> (or use ◀ ▶) to reorder steps.</p>
         </div>
-        <div class="flex gap-1.5 no-print" id="routine-tabs"></div>
+        <div class="flex flex-wrap items-center gap-1.5 no-print">
+          <div class="flex gap-1.5" id="routine-tabs"></div>
+          <button type="button" id="celebrate-toggle" onclick="toggleCelebrations()" class="px-3 py-1 rounded-full text-xs font-bold cursor-pointer border transition"></button>
+          <button type="button" onclick="togglePhrasePanel()" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer" title="Customize Celebration Phrases">✨ Phrases</button>
+        </div>
+      </div>
+
+      <!-- Optional Parent Custom Celebration Phrases Panel -->
+      <div id="phrase-panel" class="hidden bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-2.5 no-print">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold text-amber-950">Daily Surprise &amp; Custom Phrases</div>
+            <p class="text-[11px] text-amber-900">RoutineBoard rotates 30+ built-in phrases across 7 daily themes without repeating recent ones. Add your own inside jokes or rewards below!</p>
+          </div>
+          <button type="button" onclick="previewCelebration()" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold shrink-0 cursor-pointer">Test Fireworks</button>
+        </div>
+        <form onsubmit="addCustomPhrase(event)" class="flex gap-2">
+          <input id="custom-phrase-input" type="text" required placeholder="e.g., High five, Captain Tabi! 🚂" class="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs outline-none" />
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer">Add Phrase</button>
+        </form>
+        <div id="custom-phrases-list" class="flex flex-wrap gap-1.5"></div>
       </div>
 
       <form onsubmit="addStep(event)" class="flex flex-wrap gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 no-print">
@@ -98,6 +125,17 @@
     </div>
   </footer>
 
+  <!-- Celebration Pop-Up Banner -->
+  <div id="celebrate-banner" onclick="hideCelebration()" class="fixed inset-x-0 bottom-6 z-50 hidden justify-center px-4 pointer-events-none no-print">
+    <div class="celebrate-pop pointer-events-auto cursor-pointer bg-[#0f172a] text-white border-2 border-amber-400 rounded-2xl shadow-2xl px-5 py-3.5 flex items-center gap-3.5 max-w-md w-full">
+      <div id="cel-emoji" class="text-3xl shrink-0">🎆</div>
+      <div class="flex-1 min-w-0">
+        <div id="cel-theme" class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Nice Job!</div>
+        <div id="cel-text" class="font-bold text-sm sm:text-base text-white leading-snug"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4 no-print">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200">
       <h3 class="font-bold text-base text-slate-900">Clear RoutineBoard?</h3>
@@ -112,7 +150,60 @@
 
   <script>
     const STORAGE_KEY = 'routineboard_v1';
-    let state = { routine: 'Morning', first: '', then: '', steps: { Morning: [], 'After School': [], Bedtime: [] } };
+
+    // 7 rotating daily themes + 32 playful phrases so novelty stays fresh
+    const DAILY_THEMES = [
+      { name: 'Space Explorer Day', emoji: '🚀', colors: ['#0d9488', '#f59e0b', '#38bdf8'] },
+      { name: 'Dino Stomp Day', emoji: '🦕', colors: ['#10b981', '#f59e0b', '#84cc16'] },
+      { name: 'Train Conductor Day', emoji: '🚂', colors: ['#0f172a', '#f59e0b', '#0d9488'] },
+      { name: 'Ocean Splash Day', emoji: '🐳', colors: ['#0284c7', '#2dd4bf', '#fbbf24'] },
+      { name: 'Superstar Sparkle Day', emoji: '🌟', colors: ['#f59e0b', '#ec4899', '#8b5cf6'] },
+      { name: 'Forest Adventure Day', emoji: '🦊', colors: ['#16a34a', '#f97316', '#facc15'] },
+      { name: 'Cozy Champion Day', emoji: '🏆', colors: ['#f59e0b', '#0d9488', '#6366f1'] }
+    ];
+
+    const BUILTIN_PHRASES = [
+      'Boom! Step crushed! 💥',
+      'Whoa, look at that speed! ⚡',
+      'High-five to the moon and back! 🚀',
+      'You nailed it like a pro! 🎯',
+      'Brain power unlocked! 🧠✨',
+      'Dino-mite job on that one! 🦕',
+      'All aboard the Awesome Express! 🚂',
+      'Splash-tastic effort! 🐳',
+      'Gold star energy right there! ⭐',
+      'Level up! Next step unlocked! 🎮',
+      'Smooth move, superstar! 🌟',
+      'That was seriously impressive! 🙌',
+      'Checkmark champion in the house! 🏆',
+      'Boom-shaka-laka, you did it! 🎉',
+      'Steady and unstoppable! 💪',
+      'Magic sparkles for getting it done! ✨',
+      'Mission accomplished, Captain! 🧭',
+      'Way to stick with it! 🦊',
+      'Victory dance time! 💃🕺',
+      '10 out of 10 awesome! 🌈',
+      'You made that look easy! 😎',
+      'Zooming through the list! 🏎️',
+      'Mega high-five! ✋🔥',
+      'One giant leap closer to finished! 🌕',
+      'Proud of how you tackled that! 💚',
+      'Fireworks for your focus! 🎆',
+      'Beep-boop: 100% awesome detected! 🤖',
+      'Roaring success! 🦁',
+      'Keep that awesome streak rolling! 🎳',
+      'Super-duper job! 🦸'
+    ];
+
+    let state = {
+      routine: 'Morning',
+      first: '',
+      then: '',
+      celebrationsEnabled: true,
+      customPhrases: [],
+      recentPhrases: [],
+      steps: { Morning: [], 'After School': [], Bedtime: [] }
+    };
 
     // Long-press & pointer drag state
     let dragState = {
@@ -126,12 +217,138 @@
       suppressClick: false
     };
 
-    function loadState() { try { const r = localStorage.getItem(STORAGE_KEY); if (r) state = { ...state, ...JSON.parse(r) }; } catch (e) {} }
-    function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
-    function showToast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(window._tt); window._tt = setTimeout(() => t.classList.add('hidden'), 2400); }
+    function loadState() {
+      try {
+        const r = localStorage.getItem(STORAGE_KEY);
+        if (r) state = { ...state, ...JSON.parse(r) };
+      } catch (e) {}
+    }
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+    function showToast(m) {
+      const t = document.getElementById('toast');
+      t.textContent = m;
+      t.classList.remove('hidden');
+      clearTimeout(window._tt);
+      window._tt = setTimeout(() => t.classList.add('hidden'), 2400);
+    }
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
     function setRoutine(r) { state.routine = r; saveState(); renderAll(); }
     function updateFT() { state.first = document.getElementById('ft-first').value; state.then = document.getElementById('ft-then').value; saveState(); }
+
+    function toggleCelebrations() {
+      state.celebrationsEnabled = !state.celebrationsEnabled;
+      saveState();
+      renderCelebrationControls();
+      showToast(state.celebrationsEnabled ? 'Celebrations turned ON' : 'Celebrations turned OFF');
+    }
+
+    function togglePhrasePanel() {
+      document.getElementById('phrase-panel').classList.toggle('hidden');
+    }
+
+    function addCustomPhrase(e) {
+      e.preventDefault();
+      const inp = document.getElementById('custom-phrase-input');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      state.customPhrases = state.customPhrases || [];
+      state.customPhrases.push(txt);
+      inp.value = '';
+      saveState();
+      renderCelebrationControls();
+      showToast('Added custom celebration phrase');
+    }
+
+    function removeCustomPhrase(idx) {
+      state.customPhrases.splice(idx, 1);
+      saveState();
+      renderCelebrationControls();
+    }
+
+    function getTodayTheme() {
+      const d = new Date();
+      const daySeed = d.getFullYear() * 366 + d.getMonth() * 31 + d.getDate();
+      return DAILY_THEMES[daySeed % DAILY_THEMES.length];
+    }
+
+    function pickFreshPhrase() {
+      const pool = [...BUILTIN_PHRASES, ...(state.customPhrases || [])];
+      const recent = state.recentPhrases || [];
+      let candidates = pool.filter(p => !recent.includes(p));
+      if (!candidates.length) {
+        candidates = pool;
+        state.recentPhrases = [];
+      }
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      state.recentPhrases = [...(state.recentPhrases || []), chosen].slice(-12);
+      saveState();
+      return chosen;
+    }
+
+    function fireCelebration(isGrandFinale) {
+      if (!state.celebrationsEnabled) return;
+      const theme = getTodayTheme();
+      const phrase = isGrandFinale
+        ? `ALL DONE! You finished your entire ${state.routine} routine! 🎉🏆`
+        : pickFreshPhrase();
+
+      document.getElementById('cel-emoji').textContent = isGrandFinale ? '🎆' : theme.emoji;
+      document.getElementById('cel-theme').textContent = isGrandFinale ? 'Routine Complete!' : theme.name;
+      document.getElementById('cel-text').textContent = phrase;
+
+      const banner = document.getElementById('celebrate-banner');
+      banner.classList.remove('hidden');
+      banner.classList.add('flex');
+      clearTimeout(window._celTimer);
+      window._celTimer = setTimeout(hideCelebration, isGrandFinale ? 4200 : 2800);
+
+      if (typeof confetti === 'function') {
+        try {
+          confetti({
+            particleCount: isGrandFinale ? 110 : 55,
+            spread: isGrandFinale ? 90 : 65,
+            origin: { y: 0.72 },
+            colors: theme.colors
+          });
+          if (isGrandFinale) {
+            setTimeout(() => confetti({ particleCount: 70, angle: 60, spread: 60, origin: { x: 0.1, y: 0.7 }, colors: theme.colors }), 260);
+            setTimeout(() => confetti({ particleCount: 70, angle: 120, spread: 60, origin: { x: 0.9, y: 0.7 }, colors: theme.colors }), 420);
+          }
+        } catch (e) {}
+      }
+    }
+
+    function hideCelebration() {
+      const banner = document.getElementById('celebrate-banner');
+      banner.classList.add('hidden');
+      banner.classList.remove('flex');
+    }
+
+    function previewCelebration() {
+      const wasEnabled = state.celebrationsEnabled;
+      state.celebrationsEnabled = true;
+      fireCelebration(false);
+      state.celebrationsEnabled = wasEnabled;
+    }
+
+    function renderCelebrationControls() {
+      const btn = document.getElementById('celebrate-toggle');
+      if (state.celebrationsEnabled) {
+        btn.className = 'px-3 py-1 rounded-full text-xs font-bold cursor-pointer border transition bg-amber-100 text-amber-900 border-amber-300';
+        btn.textContent = '🎉 Celebrations: On';
+      } else {
+        btn.className = 'px-3 py-1 rounded-full text-xs font-bold cursor-pointer border transition bg-slate-100 text-slate-600 border-slate-200';
+        btn.textContent = 'Celebrations: Off';
+      }
+      const list = document.getElementById('custom-phrases-list');
+      const cps = state.customPhrases || [];
+      list.innerHTML = cps.length
+        ? cps.map((p, i) => `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-amber-200 text-[11px] font-medium text-slate-800">${esc(p)} <button type="button" onclick="removeCustomPhrase(${i})" class="text-slate-400 hover:text-rose-600 font-bold cursor-pointer">&times;</button></span>`).join('')
+        : '<span class="text-[11px] text-amber-800/80 italic">No custom phrases added yet.</span>';
+    }
+
     function addStep(e) {
       e.preventDefault();
       state.steps[state.routine].push({
@@ -144,12 +361,21 @@
       document.getElementById('s-label').value = ''; document.getElementById('s-time').value = '';
       saveState(); renderAll();
     }
+
     function toggleDone(id) {
       if (dragState.suppressClick) { dragState.suppressClick = false; return; }
-      const s = state.steps[state.routine].find(x => x.id === id);
-      if (s) s.done = !s.done;
-      saveState(); renderAll();
+      const list = state.steps[state.routine];
+      const s = list.find(x => x.id === id);
+      if (!s) return;
+      s.done = !s.done;
+      saveState();
+      renderAll();
+      if (s.done) {
+        const allDone = list.length > 0 && list.every(x => x.done);
+        fireCelebration(allDone);
+      }
     }
+
     function moveStep(evt, idx, dir) {
       evt.stopPropagation();
       const arr = state.steps[state.routine];
@@ -159,6 +385,7 @@
       arr.splice(next, 0, item);
       saveState(); renderAll();
     }
+
     function removeStep(evt, id) {
       evt.stopPropagation();
       state.steps[state.routine] = state.steps[state.routine].filter(x => x.id !== id);
@@ -198,7 +425,6 @@
       const dx = Math.abs(evt.clientX - dragState.startX);
       const dy = Math.abs(evt.clientY - dragState.startY);
       if (!dragState.dragging && (dx > 10 || dy > 10)) {
-        // User is scrolling before long-press activated
         clearTimeout(dragState.holdTimer);
         dragState.active = false;
         return;
@@ -251,6 +477,7 @@
       document.getElementById('routine-tabs').innerHTML = ['Morning', 'After School', 'Bedtime'].map(r => `
         <button type="button" onclick="setRoutine('${r}')" class="px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${state.routine === r ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}">${r}</button>
       `).join('');
+      renderCelebrationControls();
       const list = state.steps[state.routine] || [];
       const grid = document.getElementById('steps-grid');
       if (!list.length) {
@@ -274,28 +501,27 @@
     }
 
     function loadDemo() {
-      state = {
-        routine: 'Morning',
-        first: 'Put on shoes & coat',
-        then: 'Listen to train song in car',
-        steps: {
-          Morning: [
-            { id: 'm1', icon: '☀️', label: 'Wake up & stretch', time: '7:00 AM', done: true },
-            { id: 'm2', icon: '🥣', label: 'Eat breakfast', time: '7:15 AM', done: true },
-            { id: 'm3', icon: '🪥', label: 'Brush teeth', time: '7:30 AM', done: false },
-            { id: 'm4', icon: '🎒', label: 'Grab backpack', time: '7:45 AM', done: false }
-          ],
-          'After School': [
-            { id: 'a1', icon: '🎧', label: '15-min quiet break', time: '3:30 PM', done: false },
-            { id: 'a2', icon: '🥣', label: 'Afternoon snack', time: '3:45 PM', done: false }
-          ],
-          Bedtime: [
-            { id: 'b1', icon: '🛁', label: 'Warm bath', time: '7:15 PM', done: false },
-            { id: 'b2', icon: '📖', label: 'Two bedtime stories', time: '7:45 PM', done: false }
-          ]
-        }
+      state.routine = 'Bedtime';
+      state.first = 'Put on pajamas & brush teeth';
+      state.then = 'Two bedtime stories!';
+      state.steps = {
+        Morning: [
+          { id: 'm1', icon: '☀️', label: 'Wake up & stretch', time: '7:00 AM', done: true },
+          { id: 'm2', icon: '🥣', label: 'Eat breakfast', time: '7:15 AM', done: true },
+          { id: 'm3', icon: '🪥', label: 'Brush teeth', time: '7:30 AM', done: false },
+          { id: 'm4', icon: '🎒', label: 'Grab backpack', time: '7:45 AM', done: false }
+        ],
+        'After School': [
+          { id: 'a1', icon: '🎧', label: '15-min quiet break', time: '3:30 PM', done: false },
+          { id: 'a2', icon: '🥣', label: 'Afternoon snack', time: '3:45 PM', done: false }
+        ],
+        Bedtime: [
+          { id: 'b1', icon: '🛁', label: 'Warm bath', time: '7:15 PM', done: true },
+          { id: 'b2', icon: '🪥', label: 'Brush teeth', time: '7:30 PM', done: false },
+          { id: 'b3', icon: '📖', label: 'Two bedtime stories', time: '7:45 PM', done: false }
+        ]
       };
-      saveState(); renderAll(); showToast('Loaded sample visual schedules');
+      saveState(); renderAll(); showToast('Loaded sample Bedtime & Morning schedules');
     }
     function exportJSON() {
       const b = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -309,7 +535,10 @@
     }
     function openResetModal() { const m = document.getElementById('reset-modal'); m.classList.remove('hidden'); m.classList.add('flex'); }
     function closeResetModal() { const m = document.getElementById('reset-modal'); m.classList.add('hidden'); m.classList.remove('flex'); }
-    function confirmReset() { state = { routine: 'Morning', first: '', then: '', steps: { Morning: [], 'After School': [], Bedtime: [] } }; saveState(); closeResetModal(); renderAll(); showToast('Cleared schedules'); }
+    function confirmReset() {
+      state = { routine: 'Morning', first: '', then: '', celebrationsEnabled: true, customPhrases: [], recentPhrases: [], steps: { Morning: [], 'After School': [], Bedtime: [] } };
+      saveState(); closeResetModal(); renderAll(); showToast('Cleared schedules');
+    }
     loadState(); renderAll();
   </script>
 </body>
