@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>RoutineBoard — Visual Daily Schedule &amp; First-Then Builder</title>
+  <meta name="description" content="Private, browser-only visual schedule and First-Then board builder for children." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="RoutineBoard" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: #f4f6fa; color: #0f172a; }
+    @media (max-width: 640px) { input, select { font-size: 16px !important; } }
+    @media print { .no-print { display: none !important; } body { background: #fff !important; } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-[#0f172a] text-white border-b border-slate-800 no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <img src="data:image/jpeg;base64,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" alt="RoutineBoard Logo" class="w-11 h-11 rounded-xl object-cover bg-white p-0.5 shrink-0" />
+        <div>
+          <div class="flex items-center gap-2"><h1 class="font-extrabold text-lg sm:text-xl">RoutineBoard</h1><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-500/20 text-teal-300 border border-teal-500/30">Special Needs</span></div>
+          <p class="text-xs text-slate-300">Visual Daily Schedule &amp; First-Then Board Builder</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="loadDemo()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs cursor-pointer"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Demo</button>
+        <button type="button" onclick="exportJSON()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs cursor-pointer"><i data-lucide="download" class="w-3.5 h-3.5"></i> Save File</button>
+        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs cursor-pointer"><i data-lucide="upload" class="w-3.5 h-3.5"></i> Load File<input type="file" accept=".json,application/json" onchange="importJSON(event)" class="hidden" /></label>
+        <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-semibold text-xs cursor-pointer"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print / PDF</button>
+        <button type="button" onclick="openResetModal()" class="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-300 border border-slate-700 text-xs cursor-pointer" title="Reset"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- First -> Then Board -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
+      <h2 class="font-bold text-base text-slate-900 mb-3">First &rarr; Then Board</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 text-center space-y-2">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-amber-800">FIRST</div>
+          <input id="ft-first" type="text" oninput="updateFT()" placeholder="e.g., Brush Teeth (2 mins)" class="w-full text-center font-bold text-base bg-white rounded-xl border border-amber-200 px-3 py-2 outline-none" />
+        </div>
+        <div class="p-4 rounded-2xl bg-teal-50 border-2 border-teal-300 text-center space-y-2">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-teal-800">THEN</div>
+          <input id="ft-then" type="text" oninput="updateFT()" placeholder="e.g., 10 Mins Train Play!" class="w-full text-center font-bold text-base bg-white rounded-xl border border-teal-200 px-3 py-2 outline-none" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Visual Daily Schedule -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="font-bold text-base text-slate-900">Visual Daily Routine</h2>
+          <p class="text-xs text-slate-500">Tap any card to mark it Done on a tablet, or print for a laminated wall chart.</p>
+        </div>
+        <div class="flex gap-1.5 no-print" id="routine-tabs"></div>
+      </div>
+
+      <form onsubmit="addStep(event)" class="flex flex-wrap gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 no-print">
+        <select id="s-icon" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+          <option value="☀️">☀️ Wake Up</option><option value="🪥">🪥 Brush Teeth</option><option value="🥣">🥣 Eat Meal</option><option value="🎒">🎒 Backpack / School</option><option value="🎧">🎧 Quiet Break</option><option value="🧩">🧩 Play / Therapy</option><option value="🛁">🛁 Bath</option><option value="📖">📖 Story / Bed</option>
+        </select>
+        <input id="s-label" type="text" required placeholder="Step label (e.g., Put on shoes)" class="flex-1 min-w-[160px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none" />
+        <input id="s-time" type="text" placeholder="Time (optional)" class="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm outline-none" />
+        <button type="submit" class="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer">Add Step</button>
+      </form>
+
+      <div id="steps-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+    </section>
+  </main>
+
+  <footer class="bg-slate-200/80 border-t border-slate-300/80 py-4 px-4 sm:px-6 text-xs text-slate-600">
+    <div class="max-w-6xl mx-auto flex flex-col sm:flex-row justify-between gap-2">
+      <p><strong class="text-slate-800">Privacy:</strong> All routines stay locally in your browser.</p>
+      <span class="text-[11px] text-slate-500 font-medium">RoutineBoard</span>
+    </div>
+  </footer>
+
+  <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200">
+      <h3 class="font-bold text-base text-slate-900">Clear RoutineBoard?</h3>
+      <p class="text-xs text-slate-600 mt-1.5">This clears all visual schedule cards in this browser.</p>
+      <div class="flex justify-end gap-2 mt-4">
+        <button type="button" onclick="closeResetModal()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold cursor-pointer">Cancel</button>
+        <button type="button" onclick="confirmReset()" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer">Reset</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg no-print"></div>
+
+  <script>
+    const STORAGE_KEY = 'routineboard_v1';
+    let state = { routine: 'Morning', first: '', then: '', steps: { Morning: [], 'After School': [], Bedtime: [] } };
+    function loadState() { try { const r = localStorage.getItem(STORAGE_KEY); if (r) state = { ...state, ...JSON.parse(r) }; } catch (e) {} }
+    function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+    function showToast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(window._tt); window._tt = setTimeout(() => t.classList.add('hidden'), 2400); }
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function setRoutine(r) { state.routine = r; saveState(); renderAll(); }
+    function updateFT() { state.first = document.getElementById('ft-first').value; state.then = document.getElementById('ft-then').value; saveState(); }
+    function addStep(e) {
+      e.preventDefault();
+      state.steps[state.routine].push({
+        id: 'rb_' + Date.now(),
+        icon: document.getElementById('s-icon').value,
+        label: document.getElementById('s-label').value.trim(),
+        time: document.getElementById('s-time').value.trim(),
+        done: false
+      });
+      document.getElementById('s-label').value = ''; document.getElementById('s-time').value = '';
+      saveState(); renderAll();
+    }
+    function toggleDone(id) {
+      const s = state.steps[state.routine].find(x => x.id === id);
+      if (s) s.done = !s.done;
+      saveState(); renderAll();
+    }
+    function removeStep(evt, id) {
+      evt.stopPropagation();
+      state.steps[state.routine] = state.steps[state.routine].filter(x => x.id !== id);
+      saveState(); renderAll();
+    }
+    function renderAll() {
+      document.getElementById('ft-first').value = state.first || '';
+      document.getElementById('ft-then').value = state.then || '';
+      document.getElementById('routine-tabs').innerHTML = ['Morning', 'After School', 'Bedtime'].map(r => `
+        <button type="button" onclick="setRoutine('${r}')" class="px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${state.routine === r ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}">${r}</button>
+      `).join('');
+      const list = state.steps[state.routine] || [];
+      const grid = document.getElementById('steps-grid');
+      if (!list.length) {
+        grid.innerHTML = '<div class="col-span-full text-center py-8 text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">No steps in this routine yet. Add a card above or click Demo.</div>';
+      } else {
+        grid.innerHTML = list.map((s, i) => `
+          <div onclick="toggleDone('${s.id}')" class="relative p-4 rounded-2xl border-2 text-center cursor-pointer transition select-none ${s.done ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-white hover:border-teal-400'}">
+            <button type="button" onclick="removeStep(event, '${s.id}')" class="no-print absolute top-2 right-2 text-slate-300 hover:text-rose-600 cursor-pointer"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+            <div class="text-[10px] font-bold text-slate-400 mb-1">STEP ${i + 1}${s.time ? ' • ' + esc(s.time) : ''}</div>
+            <div class="text-3xl mb-1.5">${s.icon}</div>
+            <div class="font-bold text-sm ${s.done ? 'line-through text-emerald-800' : 'text-slate-900'}">${esc(s.label)}</div>
+            <div class="mt-2 text-[10px] font-bold uppercase ${s.done ? 'text-emerald-700' : 'text-slate-400'}">${s.done ? '✓ Done' : 'Tap when done'}</div>
+          </div>
+        `).join('');
+      }
+      lucide.createIcons();
+    }
+    function loadDemo() {
+      state = {
+        routine: 'Morning',
+        first: 'Put on shoes & coat',
+        then: 'Listen to train song in car',
+        steps: {
+          Morning: [
+            { id: 'm1', icon: '☀️', label: 'Wake up & stretch', time: '7:00 AM', done: true },
+            { id: 'm2', icon: '🥣', label: 'Eat breakfast', time: '7:15 AM', done: true },
+            { id: 'm3', icon: '🪥', label: 'Brush teeth', time: '7:30 AM', done: false },
+            { id: 'm4', icon: '🎒', label: 'Grab backpack', time: '7:45 AM', done: false }
+          ],
+          'After School': [
+            { id: 'a1', icon: '🎧', label: '15-min quiet break', time: '3:30 PM', done: false },
+            { id: 'a2', icon: '🥣', label: 'Afternoon snack', time: '3:45 PM', done: false }
+          ],
+          Bedtime: [
+            { id: 'b1', icon: '🛁', label: 'Warm bath', time: '7:15 PM', done: false },
+            { id: 'b2', icon: '📖', label: 'Two bedtime stories', time: '7:45 PM', done: false }
+          ]
+        }
+      };
+      saveState(); renderAll(); showToast('Loaded sample visual schedules');
+    }
+    function exportJSON() {
+      const b = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'routineboard_backup.json'; a.click(); URL.revokeObjectURL(a.href);
+    }
+    function importJSON(evt) {
+      const f = evt.target.files && evt.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => { try { state = { ...state, ...JSON.parse(r.result) }; saveState(); renderAll(); showToast('Restored schedules'); } catch (e) { showToast('Invalid JSON'); } };
+      r.readAsText(f); evt.target.value = '';
+    }
+    function openResetModal() { const m = document.getElementById('reset-modal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+    function closeResetModal() { const m = document.getElementById('reset-modal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function confirmReset() { state = { routine: 'Morning', first: '', then: '', steps: { Morning: [], 'After School': [], Bedtime: [] } }; saveState(); closeResetModal(); renderAll(); showToast('Cleared schedules'); }
+    loadState(); renderAll();
+  </script>
+</body>
+</html>
